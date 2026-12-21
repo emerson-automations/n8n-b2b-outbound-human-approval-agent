@@ -1,0 +1,667 @@
+{
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "90c7ee52-f111-4b3e-91c0-a38bbbc99dc7",
+      "name": "Manual Trigger - Start Outbound"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1ENxW7u7i5WmWsf3h_WmvjUzO7PZC6hQ8UQCLF8ffbH8",
+          "mode": "list",
+          "cachedResultName": "B2B Outbound Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ENxW7u7i5WmWsf3h_WmvjUzO7PZC6hQ8UQCLF8ffbH8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "target_companies",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ENxW7u7i5WmWsf3h_WmvjUzO7PZC6hQ8UQCLF8ffbH8/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        0
+      ],
+      "id": "784f19b5-c0c6-4724-baa1-9793a3661c74",
+      "name": "Read Target Companies",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "CEfiAbcm6e0zPcPC",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6c6edd2a-9233-4ac9-99f0-f600ef900a05",
+              "leftValue": "={{ $json.Status }}",
+              "rightValue": "Pending",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        0
+      ],
+      "id": "11cb28b5-5499-4fdb-9f8d-3b39d19e4be6",
+      "name": "Filter Pending Leads"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Use your HTTP Request tool to inspect {{ $json.Domain }} (and key pages like /about or /pricing if accessible) before writing. Analyze {{ $json['Company Name'] }} for B2B sales/ops workflow opportunities. Return ONLY raw JSON (no markdown fences) with keys \"diagnosis\", \"subject\", and \"email_body\". Format \"diagnosis\" with short, scannable paragraphs and 1-2 clean emojis (e.g., 🎯, ⚙️). Format \"email_body\" with a friendly greeting (\"Hi {{ $json['Contact Name'] }},\"), short well-spaced paragraphs separated by blank lines, a brief bulleted list if helpful, and a clean sign-off. Contact: {{ $json['Contact Name'] }} <{{ $json['Contact Email'] }}>",
+        "options": {
+          "maxIterations": 10
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        672,
+        0
+      ],
+      "id": "8f16cefe-d08f-442c-87a1-4e430b2d734a",
+      "name": "B2B Research & Outreach Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-4-6",
+          "cachedResultName": "Claude Sonnet 4.6"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.5,
+      "position": [
+        544,
+        208
+      ],
+      "id": "ff913b61-79ab-4f67-a47f-937690cefc10",
+      "name": "Claude B2B Model",
+      "credentials": {
+        "anthropicApi": {
+          "id": "mZFFbazJLf1rAVfU",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('URL', `Full https URL of the company homepage to inspect`, 'string') }}",
+        "options": {},
+        "optimizeResponse": true,
+        "responseType": "text"
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        208
+      ],
+      "id": "cc1a93c9-38f6-4609-9b9d-6fbaedb6656c",
+      "name": "Fetch Company Website Tool"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.output ?? $input.first().json.text ?? '';\nconst cleaned = String(raw).replace(/```json|```/gi, '').trim();\n\nlet parsed;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  const match = cleaned.match(/\\{[\\s\\S]*\\}/);\n  parsed = match ? JSON.parse(match[0]) : {\n    diagnosis: cleaned,\n    subject: 'Quick B2B workflow idea',\n    email_body: cleaned\n  };\n}\n\nconst cleanText = (str, maxLen) => {\n  let text = String(str || '')\n    .replace(/\\\\+\\s*r?\\\\+\\s*n/g, '\\n')\n    .replace(/\\r?\\n/g, '\\n')\n    .replace(/\\*+/g, '')\n    .replace(/\\n+(?=-\\s+)/g, '\\n\\n')\n    .replace(/\\n{3,}/g, '\\n\\n')\n    .trim();\n\n  if (maxLen && text.length > maxLen) {\n    const slice = text.slice(0, maxLen);\n    const lastBreak = Math.max(slice.lastIndexOf('\\n\\n'), slice.lastIndexOf('. '));\n    text = (lastBreak > maxLen * 0.65 ? slice.slice(0, lastBreak + 1) : slice).trim();\n  }\n  return text;\n};\n\nconst toSimpleHtml = (plainText, signName = 'Michelle Anderson', teamName = 'Sales Team') => {\n  const blocks = plainText.split(/\\n\\n+/).map(b => b.trim()).filter(Boolean);\n  const htmlParts = [];\n  let inList = false;\n\n  for (const block of blocks) {\n    const lines = block.split('\\n').map(l => l.trim()).filter(Boolean);\n    const allBullets = lines.every(l => l.startsWith('- '));\n\n    if (allBullets) {\n      if (!inList) {\n        htmlParts.push('<ul style=\"margin:0 0 16px 0;padding-left:20px;\">');\n        inList = true;\n      }\n      for (const line of lines) {\n        const itemText = line.replace(/^-\\s+/, '');\n        htmlParts.push(`<li style=\"margin:0 0 8px 0;line-height:1.55;\">${itemText}</li>`);\n      }\n    } else {\n      if (inList) {\n        htmlParts.push('</ul>');\n        inList = false;\n      }\n      const paraHtml = lines.join('<br>');\n      htmlParts.push(`<p style=\"margin:0 0 14px 0;line-height:1.55;\">${paraHtml}</p>`);\n    }\n  }\n\n  if (inList) {\n    htmlParts.push('</ul>');\n  }\n\n  htmlParts.push(\n    `<p style=\"margin:18px 0 0 0;line-height:1.55;\">Kind regards,<br><strong>${signName}</strong><br><span style=\"color:#555555;\">${teamName}</span></p>`\n  );\n\n  return `<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222222;max-width:600px;\">${htmlParts.join('\\n')}</div>`;\n};\n\nconst lead = $('Filter Pending Leads').item.json;\nconst cleanBody = cleanText(parsed.email_body, 1400);\n\nreturn [{\n  json: {\n    ...lead,\n    'Contact Email': String(lead['Contact Email'] || '').trim(),\n    diagnosis: cleanText(parsed.diagnosis, 850),\n    subject: cleanText(parsed.subject, 160),\n    email_body: cleanBody,\n    email_html: toSimpleHtml(cleanBody, 'Michelle Anderson', 'Sales Team')\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        0
+      ],
+      "id": "0e4f8d57-bea9-477b-b619-a61bd5c26206",
+      "name": "Format Agent Output"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0CN09M27QE",
+          "mode": "list",
+          "cachedResultName": "outbound-approvals"
+        },
+        "message": "=🤖 *B2B Outreach Draft Ready*\n*Company:* {{ $json['Company Name'] }} | *Contact:* {{ $json['Contact Name'] }} ({{ $json['Contact Email'] }})\n\n*Diagnosis:*\n{{ $json.diagnosis }}\n\n*Subject:* {{ $json.subject }}\n\n*Email Body:*\n{{ $json.email_body }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "disapproveLabel": "Reject"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "4aa7e1ac-fe64-4e59-9924-28f9107edc95",
+      "name": "Slack Human Approval",
+      "webhookId": "cd1c0695-bfe5-4e74-ab7f-e3cdb8729f57",
+      "credentials": {
+        "slackApi": {
+          "id": "oSdjfmjNsoh5kAZH",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e821526f-1fae-49a4-8243-665c076423ed",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1424,
+        0
+      ],
+      "id": "933a6390-a55f-462c-bc9c-fb15ab06d37f",
+      "name": "Check Approval Status"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Format Agent Output').item.json['Contact Email'].trim() }}",
+        "subject": "={{ $('Format Agent Output').item.json.subject.trim() }}",
+        "message": "={{ $('Format Agent Output').item.json.email_html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1648,
+        -96
+      ],
+      "id": "c6984927-398b-41d2-aaf6-7a95459225a8",
+      "name": "Send Approved Outreach Email",
+      "webhookId": "7b6823e7-398e-47a7-85ed-1223ee8db7f4",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Efw2NsdNEUZ5VTRZ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1ENxW7u7i5WmWsf3h_WmvjUzO7PZC6hQ8UQCLF8ffbH8",
+          "mode": "list",
+          "cachedResultName": "B2B Outbound Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ENxW7u7i5WmWsf3h_WmvjUzO7PZC6hQ8UQCLF8ffbH8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "target_companies",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ENxW7u7i5WmWsf3h_WmvjUzO7PZC6hQ8UQCLF8ffbH8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company Name": "={{ $('Format Agent Output').item.json['Company Name'].trim() }}",
+            "Status": "Sent",
+            "Diagnosis": "={{ $('Format Agent Output').item.json.diagnosis.trim() }}",
+            "Subject": "={{ $('Format Agent Output').item.json.subject.trim() }}",
+            "Draft Body": "={{ $('Format Agent Output').item.json.email_body.trim() }}"
+          },
+          "matchingColumns": [
+            "Company Name"
+          ],
+          "schema": [
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Domain",
+              "displayName": "Domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Contact Name",
+              "displayName": "Contact Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Contact Email",
+              "displayName": "Contact Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Diagnosis",
+              "displayName": "Diagnosis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Subject",
+              "displayName": "Subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Draft Body",
+              "displayName": "Draft Body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1872,
+        -96
+      ],
+      "id": "08c27bd0-dbce-402b-af11-0830c0785c37",
+      "name": "Update Lead Status in Sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "CEfiAbcm6e0zPcPC",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1ENxW7u7i5WmWsf3h_WmvjUzO7PZC6hQ8UQCLF8ffbH8",
+          "mode": "list",
+          "cachedResultName": "B2B Outbound Leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ENxW7u7i5WmWsf3h_WmvjUzO7PZC6hQ8UQCLF8ffbH8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "target_companies",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ENxW7u7i5WmWsf3h_WmvjUzO7PZC6hQ8UQCLF8ffbH8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company Name": "={{ $('Format Agent Output').item.json['Company Name'].trim() }}",
+            "Status": "Rejected",
+            "Diagnosis": "={{ $('Format Agent Output').item.json.diagnosis.trim() }}",
+            "Subject": "={{ $('Format Agent Output').item.json.subject.trim() }}",
+            "Draft Body": "={{ $('Format Agent Output').item.json.email_body.trim() }}"
+          },
+          "matchingColumns": [
+            "Company Name"
+          ],
+          "schema": [
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Domain",
+              "displayName": "Domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Contact Name",
+              "displayName": "Contact Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Contact Email",
+              "displayName": "Contact Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Diagnosis",
+              "displayName": "Diagnosis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Subject",
+              "displayName": "Subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Draft Body",
+              "displayName": "Draft Body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1664,
+        128
+      ],
+      "id": "6a4dfc79-bbe7-45c7-bd04-2f59071cb607",
+      "name": "Mark Lead as Rejected in Sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "CEfiAbcm6e0zPcPC",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 1. LEAD INTAKE & FILTER\n- Triggered manually to start outbound runs.\n- Reads target companies from **Google Sheets**.\n- Filters only rows where `Status = Pending` to prevent duplicate outreach.",
+        "width": 448,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        64,
+        -208
+      ],
+      "typeVersion": 1,
+      "id": "c372468d-9033-4509-989b-ea68e97fed12",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## 2. AI RESEARCH & FORMATTING\n- Uses **Claude** + **HTTP Request tool** to inspect company websites.\n- Generates a structured B2B diagnosis, subject line, and outreach draft.\n- Sanitizes raw JSON and formats clean HTML in JavaScript before sending.",
+        "width": 448,
+        "color": "#A7E00B"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        672,
+        -208
+      ],
+      "typeVersion": 1,
+      "id": "59a52451-2281-4faf-93ec-9133fd600730",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## 3. HUMAN APPROVAL & ROUTING\n- Sends the draft to **Slack** (`sendAndWait`) for Approve/Reject review.\n- **Approved:** sends HTML email via **Gmail** and updates Sheet status to `Sent`.\n- **Rejected:** skips sending and logs status as `Rejected` in Google Sheets.",
+        "width": 512,
+        "color": "#0FDB1D"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1296,
+        -272
+      ],
+      "typeVersion": 1,
+      "id": "3c154edc-2d06-4287-aeb7-ab42c06621cd",
+      "name": "Sticky Note2"
+    }
+  ],
+  "connections": {
+    "Manual Trigger - Start Outbound": {
+      "main": [
+        [
+          {
+            "node": "Read Target Companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Target Companies": {
+      "main": [
+        [
+          {
+            "node": "Filter Pending Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Pending Leads": {
+      "main": [
+        [
+          {
+            "node": "B2B Research & Outreach Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B2B Research & Outreach Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude B2B Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "B2B Research & Outreach Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Company Website Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "B2B Research & Outreach Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Agent Output": {
+      "main": [
+        [
+          {
+            "node": "Slack Human Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Human Approval": {
+      "main": [
+        [
+          {
+            "node": "Check Approval Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Approval Status": {
+      "main": [
+        [
+          {
+            "node": "Send Approved Outreach Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Lead as Rejected in Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Approved Outreach Email": {
+      "main": [
+        [
+          {
+            "node": "Update Lead Status in Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e064b5b2c1a36572af654dc2985ce80a4f09be95aaf48a65ed281adc86379cf3"
+  }
+}
